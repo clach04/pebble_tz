@@ -7,6 +7,7 @@
 */
 
 #include <pebble.h>
+#include <string.h>
 
 #include "watchface.h"
 
@@ -92,8 +93,10 @@ void update_tz_time(struct tm *tick_time);
 // tz_config_handler
 bool CUSTOM_IN_RECV_HANDLER(DictionaryIterator *iterator, void *context)
 {
+    // Keep failed writes pending even if the next packet repeats the same settings.
+    static bool write_pending = false;
+    const persist previous = settings;
     bool wrote_config=false;
-    int value_written=-1;
 
     APP_LOG(APP_LOG_LEVEL_DEBUG, "%s() entry", __func__);
     #ifdef DEBUG_STACK
@@ -175,16 +178,12 @@ bool CUSTOM_IN_RECV_HANDLER(DictionaryIterator *iterator, void *context)
     TZ_TEXT_LAYER_COLOR_SET(tz06)
     TZ_TEXT_LAYER_COLOR_SET(tz07)
 
-    value_written = persist_write_data(MESSAGE_KEY_PEBBLE_SETTINGS, &settings, sizeof(settings));
-    APP_LOG(APP_LOG_LEVEL_DEBUG, "write settings: %d", value_written);
-    if (value_written >= 0)  // TODO compare with sizeof()?
+    if (write_pending || memcmp(&previous, &settings, sizeof(settings)) != 0)
     {
-        wrote_config = true;
-        APP_LOG(APP_LOG_LEVEL_DEBUG, "write settings SUCCESS");
-    }
-    else
-    {
-        APP_LOG(APP_LOG_LEVEL_DEBUG, "write settings FAILURE");
+        int value_written = persist_write_data(MESSAGE_KEY_PEBBLE_SETTINGS, &settings, sizeof(settings));
+        wrote_config = value_written == (int)sizeof(settings);
+        write_pending = !wrote_config;
+        APP_LOG(APP_LOG_LEVEL_DEBUG, "write settings: %d", value_written);
     }
 
     update_tz_time(NULL);  // FIXME this is a quick-n-dirty "mark dirty" call. Call tick handler instead?
