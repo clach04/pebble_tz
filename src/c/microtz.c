@@ -154,7 +154,10 @@ int microtz_offset(const microtz_info *info, time_t now) {
     time_t start = determine_change(&info->start, year, info->offset);
     time_t end = determine_change(&info->end, year, info->offset + 3600);
 
-    if (now >= start && now < end) {
+    /* In Sydney, for example, DST starts in October and ends the following April. */
+    int in_dst = start > end ? (now >= start || now < end)
+                             : (now >= start && now < end);
+    if (in_dst) {
         return (info->offset + 3600) / 60;
     }
     return info->offset / 60;
